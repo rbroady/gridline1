@@ -144,54 +144,61 @@ const BASE: PresetSpec = {
   rows: 0,
   stagger: 0,
   shift: 0,
-  fg: "#2433E8",
-  bg: "#7FE3C4",
+  fg: "#D8127A",
+  bg: "#2E1A5C",
 };
 
-function preset(id: string, label: string, spec: Partial<PresetSpec>): PatternPreset {
-  return { id, label, values: presetValues({ ...BASE, ...spec }) };
+/** Shared look for every preset: magenta lines on deep violet, square corners. */
+const PRESET_STYLE = { fg: "#D8127A", bg: "#2E1A5C", radius: 0 } as const;
+
+function preset(
+  id: string,
+  label: string,
+  spec: Partial<Omit<PresetSpec, keyof typeof PRESET_STYLE>>,
+): PatternPreset {
+  return { id, label, values: presetValues({ ...BASE, ...spec, ...PRESET_STYLE }) };
 }
 
 export const PATTERN_PRESETS: readonly PatternPreset[] = [
   preset("arch", "Arch", {
     count: 44, thickness: [45, 78], waveform: "arc", amplitude: 70, frequency: 1, phase: 0,
-    bands: 4.2, levels: 3, fg: "#2433E8", bg: "#86E3C3",
+    bands: 4.2, levels: 3,
   }),
   preset("crest", "Crest", {
     count: 56, thickness: [12, 88], waveform: "arc", amplitude: 70, frequency: 0.6, phase: 284,
-    bands: 3, levels: 3, radius: 100, fg: "#6E3A36", bg: "#F6E9DA",
+    bands: 3, levels: 3,
   }),
   preset("eclipse", "Eclipse", {
     count: 60, thickness: [30, 72], waveform: "arc", amplitude: -80, frequency: 0.9, phase: 0,
-    bands: 3.2, levels: 3, fg: "#A9B4F5", bg: "#2534EF",
+    bands: 3.2, levels: 3,
   }),
   preset("velocity", "Velocity", {
     count: 30, thickness: [28, 82], angle: 14, waveform: "diagonal", amplitude: 160, frequency: 1,
-    bands: 4, levels: 2, rhythm: "mirror", rows: 9, fg: "#E8423A", bg: "#232020",
+    bands: 4, levels: 2, rhythm: "mirror", rows: 9,
   }),
   preset("shear", "Shear", {
     count: 64, thickness: [30, 70], spacing: 45, waveform: "diagonal", amplitude: 60, frequency: 1,
-    bands: 5, levels: 4, rhythm: "cycle", rows: 5, shift: 55, fg: "#B86A5C", bg: "#141A33",
+    bands: 5, levels: 4, rhythm: "cycle", rows: 5, shift: 55,
   }),
   preset("slipstream", "Slipstream", {
     count: 34, thickness: [10, 95], angle: 90, waveform: "diagonal", amplitude: 90, frequency: 1,
-    bands: 7, levels: 5, rhythm: "mirror", stagger: 50, radius: 100, fg: "#D8127A", bg: "#2E1A5C",
+    bands: 7, levels: 5, rhythm: "mirror", stagger: 50,
   }),
   preset("ripple", "Ripple", {
     count: 72, thickness: [10, 90], waveform: "sine", amplitude: 30, frequency: 2, transition: "smooth",
-    bands: 2.5, levels: 2, rhythm: "mirror", fg: "#111111", bg: "#F3EFE6",
+    bands: 2.5, levels: 2, rhythm: "mirror",
   }),
   preset("interlace", "Interlace", {
     count: 40, thickness: [18, 88], angle: 45, waveform: "triangle", amplitude: 40, frequency: 2,
-    bands: 6, levels: 4, rhythm: "mirror", stagger: 50, fg: "#F2C230", bg: "#1D1D1F",
+    bands: 6, levels: 4, rhythm: "mirror", stagger: 50,
   }),
   preset("staircase", "Staircase", {
     count: 50, thickness: [20, 80], waveform: "stairs", amplitude: 70, frequency: 1.5,
-    bands: 4, levels: 4, rhythm: "ramp", rows: 12, radius: 60, fg: "#0E6B4F", bg: "#E9F0D8",
+    bands: 4, levels: 4, rhythm: "ramp", rows: 12,
   }),
   preset("pulse", "Pulse", {
     count: 36, thickness: [12, 92], angle: 90, waveform: "square", amplitude: 50, frequency: 3,
-    bands: 3, levels: 3, rhythm: "mirror", shift: 30, radius: 100, fg: "#FF5A1F", bg: "#10213F",
+    bands: 3, levels: 3, rhythm: "mirror", shift: 30,
   }),
 ];
 
