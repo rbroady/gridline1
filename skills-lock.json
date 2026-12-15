@@ -1,0 +1,35 @@
+{
+  "skills": {
+    "brainstorming": {
+      "computedHash": "770b042e3a1d3c357b65504d0ab37ff012cab8e4263ee9d21013bba00b7bb2c9",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    },
+    "browser": {
+      "computedHash": "faa1da7ecc07e824163638d548eb65592b2b4c5756307a498e6d7fcd76072512",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    },
+    "figma": {
+      "computedHash": "33acf89d60dce455390710720f6a8aff1394de0a252bc6f7bbf375772c2cc808",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    },
+    "figma-implement-design": {
+      "computedHash": "2909b5f755624915b05d8b1988b9c53f44e9c2ef0e09ec50f7d36db85bce92f4",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    },
+    "systematic-debugging": {
+      "computedHash": "0db84d6780d7473ad562d9dc64f9591258f6a1860b283e97e698c162486e5fc2",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    },
+    "writing-plans": {
+      "computedHash": "3ab0ebb80f09c3b048a335da5b267edba450eddcb937d3b94211a9f65c325d93",
+      "source": "../.npm/_npx/2ad22fe08c893fe0/node_modules/@pixel-point/toolcraft/toolcraft-skills",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}
