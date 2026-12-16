@@ -99,18 +99,6 @@ export const appSchema = defineToolcraft({
                 defaultValue: d[T.angle] as number,
                 applicability: always,
               },
-              radius: {
-                type: "slider",
-                target: T.radius,
-                label: "Corner Radius",
-                description: "Rounds the corners where a line changes thickness (stepped lines).",
-                min: 0,
-                max: 100,
-                step: 1,
-                unit: "%",
-                defaultValue: d[T.radius] as number,
-                applicability: always,
-              },
               anchor: {
                 type: "segmented",
                 target: T.anchor,

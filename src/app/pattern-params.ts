@@ -14,7 +14,6 @@ export const T = {
   thickness: "lines.thickness",
   spacing: "lines.spacing",
   angle: "lines.angle",
-  radius: "lines.radius",
   anchor: "lines.anchor",
   waveform: "wave.shape",
   amplitude: "wave.amplitude",
@@ -70,7 +69,7 @@ export function readPatternState(values: Readonly<Record<string, unknown>>): Pat
       thick: thickness.upper,
       spacing: num(values[T.spacing], 0),
       angle: num(values[T.angle], 0),
-      radius: num(values[T.radius], 0),
+      radius: 0,
       anchor: pick(values[T.anchor], ANCHORS, "center"),
       waveform: pick(values[T.waveform], WAVEFORMS, "arc"),
       amplitude: num(values[T.amplitude], 50),
@@ -108,7 +107,6 @@ function presetValues(spec: PresetSpec): PresetValues {
     [T.thickness]: [spec.thickness[0], spec.thickness[1]],
     [T.spacing]: spec.spacing,
     [T.angle]: spec.angle,
-    [T.radius]: spec.radius,
     [T.anchor]: spec.anchor,
     [T.waveform]: spec.waveform,
     [T.amplitude]: spec.amplitude,
@@ -148,7 +146,7 @@ const BASE: PresetSpec = {
   bg: "#2E1A5C",
 };
 
-/** Shared look for every preset: magenta lines on deep violet, square corners. */
+/** Shared look for every preset: magenta lines on deep violet. Corners are always sharp. */
 const PRESET_STYLE = { fg: "#D8127A", bg: "#2E1A5C", radius: 0 } as const;
 
 function preset(
@@ -231,7 +229,7 @@ export function randomPatternValues(random: () => number = Math.random): PresetV
     thickness: [thin, r(Math.max(thin + 20, 55), 98)],
     spacing: random() < 0.6 ? 0 : r(-60, 60, 5),
     angle: choose([0, 0, 0, 90, 90, 12, -12, 45, -30]),
-    radius: choose([0, 0, 50, 100]),
+    radius: 0,
     anchor: choose(["center", "center", "start", "end"] as const),
     waveform: choose(WAVEFORMS),
     amplitude: r(-100, 120, 5),
