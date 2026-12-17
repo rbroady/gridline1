@@ -31,8 +31,8 @@ export const appSchema = defineToolcraft({
         title: "Controls",
         sections: [
           {
-            id: "presets",
-            title: "Presets",
+            id: "colors",
+            title: "Colors",
             controls: {
               colorMode: {
                 type: "select",
@@ -46,6 +46,67 @@ export const appSchema = defineToolcraft({
                 defaultValue: "two",
                 applicability: always,
               },
+              foreground: {
+                type: "color",
+                target: T.foreground,
+                label: "Lines",
+                semanticGroup: "ink",
+                defaultValue: d[T.foreground] as string,
+                applicability: always,
+              },
+              accent: {
+                type: "color",
+                target: T.accent,
+                label: "Accent",
+                semanticGroup: "ink",
+                defaultValue: d[T.accent] as string,
+                applicability: {
+                  mode: "conditional",
+                  all: [{ target: T.colorMode, equals: "three" }],
+                },
+              },
+              accentMode: {
+                type: "select",
+                target: T.accentMode,
+                label: "Accent Placement",
+                description:
+                  "Ribbon: one band that follows the wave. Split: lines change color past a wave contour. Bands: alternating bands. Peaks: the thickest segments. Lines: every other line.",
+                options: [
+                  { label: "Ribbon", value: "ribbon" },
+                  { label: "Split", value: "split" },
+                  { label: "Bands", value: "bands" },
+                  { label: "Peaks", value: "peaks" },
+                  { label: "Lines", value: "lines" },
+                ],
+                defaultValue: d[T.accentMode] as string,
+                applicability: {
+                  mode: "conditional",
+                  all: [{ target: T.colorMode, equals: "three" }],
+                },
+              },
+              accentPosition: {
+                type: "slider",
+                target: T.accentPosition,
+                label: "Accent Position",
+                description: "Moves the accent along the lines, one band per step.",
+                min: -8,
+                max: 8,
+                step: 1,
+                defaultValue: d[T.accentPosition] as number,
+                applicability: {
+                  mode: "conditional",
+                  all: [
+                    { target: T.colorMode, equals: "three" },
+                    { target: T.accentMode, oneOf: ["ribbon", "split", "bands"] },
+                  ],
+                },
+              },
+            },
+          },
+          {
+            id: "presets",
+            title: "Presets",
+            controls: {
               preset: {
                 type: PRESET_PICKER,
                 target: T.preset,
@@ -265,67 +326,6 @@ export const appSchema = defineToolcraft({
                 unit: "%",
                 defaultValue: d[T.shift] as number,
                 applicability: always,
-              },
-            },
-          },
-          {
-            id: "colors",
-            title: "Colors",
-            controls: {
-              foreground: {
-                type: "color",
-                target: T.foreground,
-                label: "Lines",
-                semanticGroup: "ink",
-                defaultValue: d[T.foreground] as string,
-                applicability: always,
-              },
-              accent: {
-                type: "color",
-                target: T.accent,
-                label: "Accent",
-                semanticGroup: "ink",
-                defaultValue: d[T.accent] as string,
-                applicability: {
-                  mode: "conditional",
-                  all: [{ target: T.colorMode, equals: "three" }],
-                },
-              },
-              accentMode: {
-                type: "select",
-                target: T.accentMode,
-                label: "Accent Placement",
-                description:
-                  "Ribbon: one band that follows the wave. Split: lines change color past a wave contour. Bands: alternating bands. Peaks: the thickest segments. Lines: every other line.",
-                options: [
-                  { label: "Ribbon", value: "ribbon" },
-                  { label: "Split", value: "split" },
-                  { label: "Bands", value: "bands" },
-                  { label: "Peaks", value: "peaks" },
-                  { label: "Lines", value: "lines" },
-                ],
-                defaultValue: d[T.accentMode] as string,
-                applicability: {
-                  mode: "conditional",
-                  all: [{ target: T.colorMode, equals: "three" }],
-                },
-              },
-              accentPosition: {
-                type: "slider",
-                target: T.accentPosition,
-                label: "Accent Position",
-                description: "Moves the accent along the lines, one band per step.",
-                min: -8,
-                max: 8,
-                step: 1,
-                defaultValue: d[T.accentPosition] as number,
-                applicability: {
-                  mode: "conditional",
-                  all: [
-                    { target: T.colorMode, equals: "three" },
-                    { target: T.accentMode, oneOf: ["ribbon", "split", "bands"] },
-                  ],
-                },
               },
             },
           },
