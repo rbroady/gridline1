@@ -20,14 +20,21 @@ export type Transition = "stepped" | "smooth";
 export type LineAnchor = "center" | "start" | "end";
 export type IconEffect = "pop" | "solid" | "invert";
 
-/** Rasterised icon shape: 1 inside, 0 outside, row-major. */
-export type IconMask = Readonly<{ width: number; height: number; data: Uint8Array }>;
+/**
+ * Rasterised icon shape: 1 inside, 0 outside, row-major.
+ * `depth` (optional) is each pixel's distance from the icon edge, 0..1 (1 = deepest point).
+ */
+export type IconMask = Readonly<{ width: number; height: number; data: Uint8Array; depth?: Float32Array }>;
 
 export type IconParams = Readonly<{
   mask: IconMask;
   /** Where the icon sits, in frame coordinates (origin top-left). */
   rect: Readonly<{ x: number; y: number; width: number; height: number }>;
   effect: IconEffect;
+  /** Thickness steps from the icon edge (thin) to its center (thick). */
+  steps: number;
+  /** How deep into the icon, 0..1 of its deepest point, the lines reach full thickness. */
+  taper: number;
 }>;
 
 export type PatternParams = Readonly<{
@@ -385,9 +392,10 @@ function smoothPolygon(
   };
   for (const v of breakpoints) {
     const t = baseT(v);
-    const before = isInside(inside, v - EPSILON);
-    const after = isInside(inside, v + EPSILON);
-    const style = (isIn: boolean) => (!effect ? t : isIn ? applyIconEffect(t, effect) : iconOutside(t, effect));
+    const before = insideAt(inside, v - EPSILON);
+    const after = insideAt(inside, v + EPSILON);
+    const style = (depthT: number | null) =>
+      !effect ? t : depthT !== null ? applyIconEffect(t, effect, depthT) : iconOutside(t, effect);
     push(v, style(before));
     if (before !== after) push(v, style(after));
   }
@@ -398,23 +406,21 @@ function smoothPolygon(
   return { kind: "polygon", points };
 }
 
-/** Closed-open ranges of v along one line. */
-type Interval = readonly [number, number];
+/** Closed-open range of v along one line inside the icon, with its stepped depth level (0..1]. */
+type Interval = readonly [number, number, number];
 
-function isInside(intervals: readonly Interval[], v: number): boolean {
-  for (const [a, b] of intervals) if (v >= a && v < b) return true;
-  return false;
+function insideAt(intervals: readonly Interval[], v: number): number | null {
+  for (const [a, b, depthT] of intervals) if (v >= a && v < b) return depthT;
+  return null;
 }
 
-/** Line thickness level inside the icon. */
-export function applyIconEffect(t: number, effect: IconEffect): number {
+/** Line thickness level inside the icon: thin at its edges, thick toward its center. */
+export function applyIconEffect(t: number, effect: IconEffect, depthT = 1): number {
   switch (effect) {
-    case "solid":
-      return 1;
     case "invert":
       return 1 - t;
     default:
-      return 0.6 + 0.4 * t;
+      return depthT;
   }
 }
 
@@ -436,11 +442,11 @@ function carveSegments(segments: readonly Segment[], inside: readonly Interval[]
   for (const seg of segments) {
     const outside = iconOutside(seg.t, effect);
     let v = seg.v0;
-    for (const [a, b] of inside) {
+    for (const [a, b, depthT] of inside) {
       if (b <= v || a >= seg.v1) continue;
       if (a > v) out.push({ v0: v, v1: a, t: outside });
       const end = Math.min(b, seg.v1);
-      out.push({ v0: Math.max(a, v), v1: end, t: applyIconEffect(seg.t, effect) });
+      out.push({ v0: Math.max(a, v), v1: end, t: applyIconEffect(seg.t, effect, depthT) });
       v = end;
     }
     if (v < seg.v1) out.push({ v0: v, v1: seg.v1, t: outside });
@@ -464,28 +470,38 @@ function createIconSampler(
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   const step = Math.max(0.5, Math.min(rect.width / mask.width, rect.height / mask.height)) / boxHeight;
-  const sample = (x: number, v: number): boolean => {
+  const steps = Math.max(1, Math.round(icon.steps));
+  const taper = Math.max(0.02, Math.min(1, icon.taper));
+  /** Step index at a point: -1 outside, 0 at the icon edge … steps-1 deepest. */
+  const sample = (x: number, v: number): number => {
     const dx = x - boxWidth / 2;
     const dy = v * boxHeight - boxHeight / 2;
     const fx = frameWidth / 2 + dx * c - dy * s;
     const fy = frameHeight / 2 + dx * s + dy * c;
     const mx = Math.floor(((fx - rect.x) / rect.width) * mask.width);
     const my = Math.floor(((fy - rect.y) / rect.height) * mask.height);
-    if (mx < 0 || my < 0 || mx >= mask.width || my >= mask.height) return false;
-    return mask.data[my * mask.width + mx] === 1;
+    if (mx < 0 || my < 0 || mx >= mask.width || my >= mask.height) return -1;
+    const i = my * mask.width + mx;
+    if (mask.data[i] !== 1) return -1;
+    const depth = mask.depth ? (mask.depth[i] as number) : 1;
+    return Math.min(steps - 1, Math.floor(Math.min(1, depth / taper) * steps));
   };
   return (x, vStart, vEnd) => {
-    const intervals: [number, number][] = [];
-    let start: number | null = null;
+    const intervals: [number, number, number][] = [];
+    let start = 0;
+    let level = -1;
+    const close = (end: number) => {
+      if (level >= 0) intervals.push([start, end, (level + 1) / steps]);
+    };
     for (let v = Math.max(0, vStart); v <= Math.min(1, vEnd); v += step) {
-      const hit = sample(x, v);
-      if (hit && start === null) start = v - step / 2;
-      if (!hit && start !== null) {
-        intervals.push([start, v - step / 2]);
-        start = null;
+      const next = sample(x, v);
+      if (next !== level) {
+        close(v - step / 2);
+        start = v - step / 2;
+        level = next;
       }
     }
-    if (start !== null) intervals.push([start, Math.min(1, vEnd)]);
+    close(Math.min(1, vEnd));
     return intervals;
   };
 }

@@ -35,6 +35,8 @@ export const T = {
   iconPosition: "icon.position",
   iconFill: "icon.fill",
   iconWeight: "icon.weight",
+  iconSteps: "icon.steps",
+  iconTaper: "icon.taper",
   foreground: "appearance.foreground",
   background: "appearance.background",
 } as const;
@@ -141,6 +143,8 @@ export function readIconParams(
     mask,
     rect: { x: cx - width / 2, y: cy - height / 2, width, height },
     effect: pick(values[T.iconEffect], ICON_EFFECTS, "pop"),
+    steps: clampNum(Math.round(num(values[T.iconSteps], 4)), 1, 12),
+    taper: clampNum(num(values[T.iconTaper], 100), 2, 100) / 100,
   };
 }
 

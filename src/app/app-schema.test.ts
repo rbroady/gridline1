@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { appSchema } from "./app-schema";
-import { fillIconHoles, transformIconMask } from "./icon-mask-ops";
+import { computeIconDepth, fillIconHoles, transformIconMask } from "./icon-mask-ops";
 import { buildPatternGeometry, sampleWaveform } from "./pattern-engine";
 import { PATTERN_PRESETS, randomPatternValues, readIconParams, readPatternState } from "./pattern-params";
 
@@ -87,5 +87,27 @@ describe("icon mask prep", () => {
     const turned = transformIconMask({ width: 3, height: 2, data }, { rotationDeg: 90 });
     expect([turned.width, turned.height]).toEqual([2, 3]);
     expect(turned.data[1]).toBe(1); // top-right after a clockwise turn
+  });
+});
+
+describe("stepped icon depth", () => {
+  it("draws lines thickest at the icon's center and thinner toward its edges", () => {
+    const size = 101;
+    const data = new Uint8Array(size * size);
+    for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) if (Math.hypot(x - 50, y - 50) < 45) data[y * size + x] = 1;
+    const mask = computeIconDepth({ width: size, height: size, data });
+    const values = { ...PATTERN_PRESETS[0]!.values, "icon.effect": "solid", "icon.size": 100, "icon.steps": 4, "lines.count": 60 };
+    const { params } = readPatternState(values);
+    const icon = readIconParams(values, mask, 800, 800)!;
+    const geometry = buildPatternGeometry({ ...params, icon }, 800, 800);
+    const middle = geometry.lines[30]!.filter((s) => s.kind === "rect") as { width: number; y: number }[];
+    const widths = [...new Set(middle.map((r) => Math.round(r.width * 100)))];
+    expect(widths.length).toBeGreaterThanOrEqual(4); // outside + several inside steps
+    const rects = middle as { width: number; y: number; height: number }[];
+    const widest = rects.reduce((a, b) => (b.width > a.width ? b : a));
+    expect(widest.y).toBeLessThan(400);
+    expect(widest.y + widest.height).toBeGreaterThan(400); // thickest piece sits at the icon's center
+    const edge = rects.find((r) => r.y > 30 && r.width < widest.width && r.width > rects[0]!.width);
+    expect(edge).toBeDefined(); // a thinner step exists between outside and center
   });
 });

@@ -104,6 +104,36 @@ export function dilateIconMask(mask: IconMask, radius: number): IconMask {
   return { width, height, data: pass(pass(data, true), false) };
 }
 
+/**
+ * Distance of every inside pixel from the icon edge (chamfer 3-4), normalised so the
+ * deepest point is 1. Drives the thin-edge / thick-center stepping.
+ */
+export function computeIconDepth(mask: IconMask): IconMask {
+  const { width: w, height: h, data } = mask;
+  const big = 1e9;
+  const d = new Float32Array(w * h);
+  for (let i = 0; i < d.length; i += 1) d[i] = data[i] === 1 ? big : 0;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : (d[y * w + x] as number));
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const i = y * w + x;
+      if (d[i] === 0) continue;
+      d[i] = Math.min(d[i] as number, at(x - 1, y) + 3, at(x, y - 1) + 3, at(x - 1, y - 1) + 4, at(x + 1, y - 1) + 4);
+    }
+  }
+  let max = 0;
+  for (let y = h - 1; y >= 0; y -= 1) {
+    for (let x = w - 1; x >= 0; x -= 1) {
+      const i = y * w + x;
+      if (d[i] === 0) continue;
+      d[i] = Math.min(d[i] as number, at(x + 1, y) + 3, at(x, y + 1) + 3, at(x + 1, y + 1) + 4, at(x - 1, y + 1) + 4);
+      if ((d[i] as number) > max) max = d[i] as number;
+    }
+  }
+  if (max > 0) for (let i = 0; i < d.length; i += 1) d[i] = (d[i] as number) / max;
+  return { width: w, height: h, data, depth: d };
+}
+
 /** Final icon mask used for drawing: transformed, optionally with holes filled. */
 export function prepareIconMask(
   raw: IconMask,
@@ -112,5 +142,5 @@ export function prepareIconMask(
   weight = 0,
 ): IconMask {
   const bold = dilateIconMask(transformIconMask(raw, transform), weight);
-  return fill ? fillIconHoles(bold) : bold;
+  return computeIconDepth(fill ? fillIconHoles(bold) : bold);
 }

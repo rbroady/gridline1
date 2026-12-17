@@ -72,7 +72,7 @@ export const appSchema = defineToolcraft({
                 target: T.iconEffect,
                 label: "Style",
                 description:
-                  "Pop: thick lines inside the icon, thinner pattern around it. Solid: only the icon, no wave. Invert: flips thin and thick inside the icon.",
+                  "Pop: stepped icon over a faint pattern. Solid: only the stepped icon, plain thin lines around it. Invert: flips the pattern's thin and thick inside the icon.",
                 options: [
                   { label: "Pop", value: "pop" },
                   { label: "Solid", value: "solid" },
@@ -80,6 +80,29 @@ export const appSchema = defineToolcraft({
                 ],
                 defaultValue: "pop",
                 applicability: always,
+              },
+              steps: {
+                type: "slider",
+                target: T.iconSteps,
+                label: "Steps",
+                description: "Thickness steps inside the icon, from thin at its edges to thick at its center.",
+                min: 1,
+                max: 12,
+                step: 1,
+                defaultValue: 4,
+                applicability: { mode: "conditional", all: [{ target: T.iconEffect, notEquals: "invert" }] },
+              },
+              taper: {
+                type: "slider",
+                target: T.iconTaper,
+                label: "Taper",
+                description: "How far in from the edge lines reach full thickness. Lower keeps only the very edges thin.",
+                min: 5,
+                max: 100,
+                step: 1,
+                unit: "%",
+                defaultValue: 100,
+                applicability: { mode: "conditional", all: [{ target: T.iconEffect, notEquals: "invert" }] },
               },
               fill: {
                 type: "switch",
