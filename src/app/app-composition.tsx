@@ -1,8 +1,9 @@
 import { composeToolcraftApp } from "@/toolcraft/runtime/react";
 
-import { appSchema, PRESET_PICKER } from "./app-schema";
+import { appSchema, PRESET_PICKER, SWATCH_PICKER } from "./app-schema";
 import { PatternCanvas } from "./PatternCanvas";
 import { PresetPicker } from "./PresetPicker";
+import { SwatchPicker } from "./SwatchPicker";
 import {
   appendSvgNodes,
   buildPatternGeometry,
@@ -25,6 +26,7 @@ export const appComposition = composeToolcraftApp(appSchema, {
   controls: {
     renderers: {
       [PRESET_PICKER]: (props) => <PresetPicker {...props} />,
+      [SWATCH_PICKER]: (props) => <SwatchPicker {...props} />,
     },
   },
   scene: {

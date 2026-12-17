@@ -26,10 +26,30 @@ export const T = {
   rows: "rhythm.rows",
   stagger: "rhythm.stagger",
   shift: "rhythm.shift",
+  lineSwatch: "swatches.lines",
+  backgroundSwatch: "swatches.background",
   foreground: "appearance.foreground",
   background: "appearance.background",
   includeBackground: "export.includeBackground",
 } as const;
+
+/** Brand colours offered as one-click swatches for lines and background. */
+export const SWATCH_COLORS: readonly string[] = [
+  "#20174E",
+  "#21201F",
+  "#25C4E7",
+  "#2D2B2A",
+  "#DBD8D1",
+  "#E94388",
+  "#E9E6E0",
+  "#F8F8F8",
+];
+
+/** Which colour each swatch row sets. */
+export const SWATCH_TARGETS: Readonly<Record<string, string>> = {
+  "swatches.lines": "appearance.foreground",
+  "swatches.background": "appearance.background",
+};
 
 const WAVEFORMS: readonly Waveform[] = ["sine", "triangle", "square", "sawtooth", "arc", "diagonal", "stairs"];
 const RHYTHMS: readonly BandRhythm[] = ["ramp", "cycle", "mirror"];

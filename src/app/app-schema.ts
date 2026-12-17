@@ -10,6 +10,7 @@ import { appIdentity } from "./app-identity";
 import { DEFAULT_PRESET, T } from "./pattern-params";
 
 export const PRESET_PICKER = defineToolcraftCustomControlType("gridlinePresetPicker");
+export const SWATCH_PICKER = defineToolcraftCustomControlType("gridlineSwatchPicker");
 
 const always = { mode: "always" } as const;
 const d = DEFAULT_PRESET.values;
@@ -39,6 +40,20 @@ export const appSchema = defineToolcraft({
                 target: T.foreground,
                 label: "Lines",
                 defaultValue: d[T.foreground] as string,
+                applicability: always,
+              },
+              lineSwatches: {
+                type: SWATCH_PICKER,
+                target: T.lineSwatch,
+                label: "Line Swatches",
+                defaultValue: "",
+                applicability: always,
+              },
+              backgroundSwatches: {
+                type: SWATCH_PICKER,
+                target: T.backgroundSwatch,
+                label: "Background Swatches",
+                defaultValue: "",
                 applicability: always,
               },
             },
