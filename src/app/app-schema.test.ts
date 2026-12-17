@@ -38,3 +38,34 @@ describe("pattern engine", () => {
     }
   });
 });
+
+describe("three color mode", () => {
+  it("uses only the line colour in two-color mode and both tones in three-color mode", () => {
+    for (const preset of PATTERN_PRESETS) {
+      const two = buildPatternGeometry(readPatternState(preset.values).params, 1600, 1000);
+      expect(two.lines.flat().every((shape) => shape.tone === 0)).toBe(true);
+      const three = buildPatternGeometry(
+        readPatternState({ ...preset.values, "palette.mode": "three" }).params,
+        1600,
+        1000,
+      );
+      const tones = new Set(three.lines.flat().map((shape) => shape.tone));
+      expect(tones.has(1)).toBe(true);
+    }
+  });
+
+  it("covers every accent placement in smooth and stepped transitions", () => {
+    for (const placement of ["split", "ribbon", "bands", "peaks", "lines"]) {
+      for (const transition of ["smooth", "stepped"]) {
+        const { params } = readPatternState({
+          ...PATTERN_PRESETS[0]!.values,
+          "palette.mode": "three",
+          "accent.placement": placement,
+          "rhythm.transition": transition,
+        });
+        const shapes = buildPatternGeometry(params, 800, 600).lines.flat();
+        expect(shapes.some((shape) => shape.tone === 1)).toBe(true);
+      }
+    }
+  });
+});
