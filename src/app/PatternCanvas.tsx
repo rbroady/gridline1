@@ -6,7 +6,8 @@ import {
 
 import styles from "./PatternCanvas.module.css";
 import { buildPatternGeometry, drawPatternToContext } from "./pattern-engine";
-import { readPatternState } from "./pattern-params";
+import { readIconParams, readPatternState } from "./pattern-params";
+import { useIconMask } from "./use-icon-mask";
 
 const MAX_BACKING_SIDE = 8192;
 
@@ -20,6 +21,7 @@ export function PatternCanvas(): React.JSX.Element {
     return typeof value === "number" && value > 0 ? value : 1;
   });
   const values = useToolcraftSelector((state) => state.values);
+  const iconMask = useIconMask();
 
   const width = frame.kind === "ready" ? frame.rect.width : 0;
   const height = frame.kind === "ready" ? frame.rect.height : 0;
@@ -41,11 +43,12 @@ export function PatternCanvas(): React.JSX.Element {
       ctx.clearRect(0, 0, backingW, backingH);
       ctx.setTransform(backingW / width, 0, 0, backingH / height, 0, 0);
       const pattern = readPatternState(values);
-      const geometry = buildPatternGeometry(pattern.params, width, height);
+      const icon = readIconParams(values, iconMask, width, height);
+      const geometry = buildPatternGeometry({ ...pattern.params, icon }, width, height);
       drawPatternToContext(ctx, geometry, width, height, pattern.foreground, pattern.background);
     });
     return () => cancelAnimationFrame(handle);
-  }, [values, width, height, zoom, renderScale]);
+  }, [values, iconMask, width, height, zoom, renderScale]);
 
   return <canvas ref={canvasRef} className={styles.canvas} aria-label="Gridline pattern preview" />;
 }

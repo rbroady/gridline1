@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { appSchema } from "./app-schema";
+import { fillIconHoles, transformIconMask } from "./icon-mask-ops";
 import { buildPatternGeometry, sampleWaveform } from "./pattern-engine";
-import { PATTERN_PRESETS, randomPatternValues, readPatternState } from "./pattern-params";
+import { PATTERN_PRESETS, randomPatternValues, readIconParams, readPatternState } from "./pattern-params";
 
 describe("appSchema", () => {
   it("is a vector pattern tool with PNG and SVG export", () => {
     expect(appSchema.canvas.enabled).toBe(true);
-    expect(appSchema.canvas.upload).toBe(false);
+    expect(appSchema.canvas.upload).toBe(true);
     expect(appSchema.canvas.sizing).toEqual({ mode: "editable-output" });
   });
 });
@@ -45,5 +46,46 @@ describe("colours", () => {
       expect(values).not.toHaveProperty("appearance.foreground");
       expect(values).not.toHaveProperty("appearance.background");
     }
+  });
+});
+
+describe("icon carving", () => {
+  it("changes line widths only where lines cross the icon", () => {
+    const size = 64;
+    const data = new Uint8Array(size * size);
+    for (let y = 16; y < 48; y += 1) for (let x = 16; x < 48; x += 1) data[y * size + x] = 1;
+    const mask = { width: size, height: size, data };
+    for (const transition of ["stepped", "smooth"]) {
+      const values = { ...PATTERN_PRESETS[0]!.values, "rhythm.transition": transition };
+      const { params } = readPatternState(values);
+      const plain = buildPatternGeometry(params, 800, 800);
+      const icon = readIconParams({ ...values, "icon.size": 50, "icon.effect": "invert" }, mask, 800, 800);
+      const carved = buildPatternGeometry({ ...params, icon }, 800, 800);
+      const middle = Math.floor(plain.lines.length / 2);
+      expect(JSON.stringify(carved.lines[middle])).not.toEqual(JSON.stringify(plain.lines[middle]));
+      expect(JSON.stringify(carved.lines[0])).toEqual(JSON.stringify(plain.lines[0]));
+    }
+  });
+});
+
+describe("icon mask prep", () => {
+  it("fills a ring into a disc and leaves the outside empty", () => {
+    const size = 21;
+    const data = new Uint8Array(size * size);
+    for (let y = 0; y < size; y += 1)
+      for (let x = 0; x < size; x += 1) {
+        const r = Math.hypot(x - 10, y - 10);
+        if (r > 6 && r < 8) data[y * size + x] = 1;
+      }
+    const filled = fillIconHoles({ width: size, height: size, data });
+    expect(filled.data[10 * size + 10]).toBe(1);
+    expect(filled.data[0]).toBe(0);
+  });
+
+  it("rotates 90 degrees", () => {
+    const data = new Uint8Array([1, 0, 0, 0, 0, 0]); // 3x2, top-left set
+    const turned = transformIconMask({ width: 3, height: 2, data }, { rotationDeg: 90 });
+    expect([turned.width, turned.height]).toEqual([2, 3]);
+    expect(turned.data[1]).toBe(1); // top-right after a clockwise turn
   });
 });

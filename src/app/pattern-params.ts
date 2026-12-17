@@ -1,5 +1,8 @@
 import type {
   BandRhythm,
+  IconEffect,
+  IconMask,
+  IconParams,
   LineAnchor,
   PatternParams,
   Transition,
@@ -26,6 +29,12 @@ export const T = {
   rows: "rhythm.rows",
   stagger: "rhythm.stagger",
   shift: "rhythm.shift",
+  icon: "icon.source",
+  iconSize: "icon.size",
+  iconEffect: "icon.effect",
+  iconPosition: "icon.position",
+  iconFill: "icon.fill",
+  iconWeight: "icon.weight",
   foreground: "appearance.foreground",
   background: "appearance.background",
 } as const;
@@ -106,6 +115,37 @@ export function readPatternState(values: Readonly<Record<string, unknown>>): Pat
     foreground: hex(values[T.foreground], DEFAULT_LINE_COLOR),
     background: hex(values[T.background], DEFAULT_BACKGROUND_COLOR),
   };
+}
+
+const ICON_EFFECTS: readonly IconEffect[] = ["pop", "solid", "invert"];
+
+/** Places the icon mask in the frame from the Icon controls. */
+export function readIconParams(
+  values: Readonly<Record<string, unknown>>,
+  mask: IconMask | null | undefined,
+  frameWidth: number,
+  frameHeight: number,
+): IconParams | null {
+  if (!mask) return null;
+  const size = (clampNum(num(values[T.iconSize], 60), 5, 150) / 100) * Math.min(frameWidth, frameHeight);
+  const aspect = mask.width / mask.height;
+  const width = aspect >= 1 ? size : size * aspect;
+  const height = aspect >= 1 ? size / aspect : size;
+  const position = values[T.iconPosition];
+  const px = position && typeof position === "object" ? num((position as { x?: unknown }).x, 0) : 0;
+  const py = position && typeof position === "object" ? num((position as { y?: unknown }).y, 0) : 0;
+  // Vector pad runs -1..1 with +y up.
+  const cx = frameWidth / 2 + (px * frameWidth) / 2;
+  const cy = frameHeight / 2 - (py * frameHeight) / 2;
+  return {
+    mask,
+    rect: { x: cx - width / 2, y: cy - height / 2, width, height },
+    effect: pick(values[T.iconEffect], ICON_EFFECTS, "pop"),
+  };
+}
+
+function clampNum(x: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, x));
 }
 
 export type PresetValues = Readonly<Record<string, unknown>>;

@@ -18,6 +18,17 @@ export type Waveform =
 export type BandRhythm = "ramp" | "cycle" | "mirror";
 export type Transition = "stepped" | "smooth";
 export type LineAnchor = "center" | "start" | "end";
+export type IconEffect = "pop" | "solid" | "invert";
+
+/** Rasterised icon shape: 1 inside, 0 outside, row-major. */
+export type IconMask = Readonly<{ width: number; height: number; data: Uint8Array }>;
+
+export type IconParams = Readonly<{
+  mask: IconMask;
+  /** Where the icon sits, in frame coordinates (origin top-left). */
+  rect: Readonly<{ x: number; y: number; width: number; height: number }>;
+  effect: IconEffect;
+}>;
 
 export type PatternParams = Readonly<{
   /** Number of parallel lines across the pattern. */
@@ -52,6 +63,8 @@ export type PatternParams = Readonly<{
   stagger: number;
   /** Sideways shift of thick segments, % of the line pitch. */
   shift: number;
+  /** Optional icon whose shape is carved into the lines. */
+  icon?: IconParams | null;
 }>;
 
 export type PatternColors = Readonly<{ foreground: string }>;
@@ -211,6 +224,10 @@ export function buildPatternGeometry(
 
   const radiusFactor = clamp(params.radius / 100, 0, 1);
   const lines: PatternShape[][] = [];
+  const icon = params.icon ?? null;
+  const iconSampler = icon
+    ? createIconSampler(icon, frameWidth, frameHeight, boxWidth, boxHeight, angleRad)
+    : null;
 
   for (let i = 0; i < count; i += 1) {
     const a = warp(i / count, skew);
@@ -222,13 +239,16 @@ export function buildPatternGeometry(
       odd: i % 2 === 1,
     };
 
+    const inside = iconSampler ? iconSampler(line.center, vStart, vEnd) : [];
+
     if (stepped || rows > 0) {
       const segments = rows > 0
         ? rowSegments(line, rows, vStart, vEnd, stepped, bandIndex, levels, params.rhythm)
         : freeSteppedSegments(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm);
-      lines.push(segmentsToRects(segments, line, edgeFor, boxHeight, radiusFactor));
+      const carved = icon ? carveSegments(segments, inside, icon.effect) : segments;
+      lines.push(segmentsToRects(carved, line, edgeFor, boxHeight, radiusFactor));
     } else {
-      lines.push([smoothPolygon(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm, edgeFor, boxHeight)]);
+      lines.push([smoothPolygon(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm, edgeFor, boxHeight, inside, icon?.effect)]);
     }
   }
 
@@ -336,32 +356,138 @@ function smoothPolygon(
   rhythm: BandRhythm,
   edgeFor: (line: LineFrame, t: number) => Edge,
   boxHeight: number,
+  inside: readonly Interval[] = [],
+  effect: IconEffect | undefined = undefined,
 ): PatternPolygon {
   // Thickness is piecewise linear in v with breakpoints where q - 0.5 is an integer.
   const c = bandIndex(line, 0) - 0.5;
-  const breakpoints = [vStart];
+  const cuts = new Set<number>([vStart, vEnd]);
   const kStart = Math.ceil(vStart * bands + c);
   const kEnd = Math.floor(vEnd * bands + c);
   for (let k = kStart; k <= kEnd; k += 1) {
     const v = (k - c) / bands;
-    if (v > vStart + EPSILON && v < vEnd - EPSILON) breakpoints.push(v);
+    if (v > vStart + EPSILON && v < vEnd - EPSILON) cuts.add(v);
   }
-  breakpoints.push(vEnd);
+  for (const [a, b] of inside) {
+    cuts.add(a);
+    cuts.add(b);
+  }
+  const breakpoints = [...cuts].sort((x, y) => x - y);
+  const baseT = (v: number) => levelFromIndex(v * bands + c, levels, rhythm);
 
   const left: number[] = [];
   const right: number[] = [];
-  for (const v of breakpoints) {
-    const t = levelFromIndex(v * bands + c, levels, rhythm);
+  const push = (v: number, t: number) => {
     const edge = edgeFor(line, t);
     const y = v * boxHeight;
     left.push(edge.left, y);
     right.push(edge.right, y);
+  };
+  for (const v of breakpoints) {
+    const t = baseT(v);
+    const before = isInside(inside, v - EPSILON);
+    const after = isInside(inside, v + EPSILON);
+    const style = (isIn: boolean) => (!effect ? t : isIn ? applyIconEffect(t, effect) : iconOutside(t, effect));
+    push(v, style(before));
+    if (before !== after) push(v, style(after));
   }
   const points = [...left];
   for (let i = right.length - 2; i >= 0; i -= 2) {
     points.push(right[i] as number, right[i + 1] as number);
   }
   return { kind: "polygon", points };
+}
+
+/** Closed-open ranges of v along one line. */
+type Interval = readonly [number, number];
+
+function isInside(intervals: readonly Interval[], v: number): boolean {
+  for (const [a, b] of intervals) if (v >= a && v < b) return true;
+  return false;
+}
+
+/** Line thickness level inside the icon. */
+export function applyIconEffect(t: number, effect: IconEffect): number {
+  switch (effect) {
+    case "solid":
+      return 1;
+    case "invert":
+      return 1 - t;
+    default:
+      return 0.6 + 0.4 * t;
+  }
+}
+
+/** Line thickness level outside the icon. */
+export function iconOutside(t: number, effect: IconEffect): number {
+  switch (effect) {
+    case "solid":
+      return 0;
+    case "invert":
+      return t;
+    default:
+      return 0.4 * t;
+  }
+}
+
+/** Splits segments at icon edges and restyles the parts inside the icon. */
+function carveSegments(segments: readonly Segment[], inside: readonly Interval[], effect: IconEffect): Segment[] {
+  const out: Segment[] = [];
+  for (const seg of segments) {
+    const outside = iconOutside(seg.t, effect);
+    let v = seg.v0;
+    for (const [a, b] of inside) {
+      if (b <= v || a >= seg.v1) continue;
+      if (a > v) out.push({ v0: v, v1: a, t: outside });
+      const end = Math.min(b, seg.v1);
+      out.push({ v0: Math.max(a, v), v1: end, t: applyIconEffect(seg.t, effect) });
+      v = end;
+    }
+    if (v < seg.v1) out.push({ v0: v, v1: seg.v1, t: outside });
+  }
+  return out;
+}
+
+/**
+ * Returns, for a line at pattern-space x, the v ranges that fall inside the icon.
+ * Walks the line in small steps through the rotated frame and reads the mask.
+ */
+function createIconSampler(
+  icon: IconParams,
+  frameWidth: number,
+  frameHeight: number,
+  boxWidth: number,
+  boxHeight: number,
+  angleRad: number,
+): (x: number, vStart: number, vEnd: number) => Interval[] {
+  const { mask, rect } = icon;
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  const step = Math.max(0.5, Math.min(rect.width / mask.width, rect.height / mask.height)) / boxHeight;
+  const sample = (x: number, v: number): boolean => {
+    const dx = x - boxWidth / 2;
+    const dy = v * boxHeight - boxHeight / 2;
+    const fx = frameWidth / 2 + dx * c - dy * s;
+    const fy = frameHeight / 2 + dx * s + dy * c;
+    const mx = Math.floor(((fx - rect.x) / rect.width) * mask.width);
+    const my = Math.floor(((fy - rect.y) / rect.height) * mask.height);
+    if (mx < 0 || my < 0 || mx >= mask.width || my >= mask.height) return false;
+    return mask.data[my * mask.width + mx] === 1;
+  };
+  return (x, vStart, vEnd) => {
+    const intervals: [number, number][] = [];
+    let start: number | null = null;
+    for (let v = Math.max(0, vStart); v <= Math.min(1, vEnd); v += step) {
+      const hit = sample(x, v);
+      if (hit && start === null) start = v - step / 2;
+      if (!hit && start !== null) {
+        intervals.push([start, v - step / 2]);
+        start = null;
+      }
+    }
+    if (start !== null) intervals.push([start, Math.min(1, vEnd)]);
+    return intervals;
+  };
 }
 
 /** Draws the pattern into a 2D context whose origin is the frame's top-left corner. */

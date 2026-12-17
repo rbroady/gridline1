@@ -10,7 +10,8 @@ import {
   buildPatternSvgNodes,
   drawPatternToContext,
 } from "./pattern-engine";
-import { randomPatternValues, readPatternState, T } from "./pattern-params";
+import { randomPatternValues, readIconParams, readPatternState, T } from "./pattern-params";
+import { iconMaskFromState } from "./use-icon-mask";
 
 export const appComposition = composeToolcraftApp(appSchema, {
   actions: {
@@ -40,7 +41,8 @@ export const appComposition = composeToolcraftApp(appSchema, {
       baseFileName: "gridline",
       renderFrame: ({ context, frame, state }) => {
         const pattern = readPatternState(state.values);
-        const geometry = buildPatternGeometry(pattern.params, frame.width, frame.height);
+        const icon = readIconParams(state.values, iconMaskFromState(state), frame.width, frame.height);
+        const geometry = buildPatternGeometry({ ...pattern.params, icon }, frame.width, frame.height);
         context.save();
         context.translate(frame.x, frame.y);
         drawPatternToContext(context, geometry, frame.width, frame.height, pattern.foreground, pattern.background);
@@ -51,7 +53,8 @@ export const appComposition = composeToolcraftApp(appSchema, {
       baseFileName: "gridline",
       renderFrame: ({ container, frame, state }) => {
         const pattern = readPatternState(state.values);
-        const geometry = buildPatternGeometry(pattern.params, frame.width, frame.height);
+        const icon = readIconParams(state.values, iconMaskFromState(state), frame.width, frame.height);
+        const geometry = buildPatternGeometry({ ...pattern.params, icon }, frame.width, frame.height);
         appendSvgNodes(
           container,
           buildPatternSvgNodes(
