@@ -38,3 +38,12 @@ describe("pattern engine", () => {
     }
   });
 });
+
+describe("colours", () => {
+  it("presets and randomize never change the colours", () => {
+    for (const values of [...PATTERN_PRESETS.map((p) => p.values), randomPatternValues()]) {
+      expect(values).not.toHaveProperty("appearance.foreground");
+      expect(values).not.toHaveProperty("appearance.background");
+    }
+  });
+});

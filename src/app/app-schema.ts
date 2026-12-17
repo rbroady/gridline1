@@ -7,7 +7,7 @@ import {
 
 import appDefaults from "./app-defaults.json" with { type: "json" };
 import { appIdentity } from "./app-identity";
-import { DEFAULT_PRESET, T } from "./pattern-params";
+import { DEFAULT_BACKGROUND_COLOR, DEFAULT_LINE_COLOR, DEFAULT_PRESET, T } from "./pattern-params";
 
 export const PRESET_PICKER = defineToolcraftCustomControlType("gridlinePresetPicker");
 export const SWATCH_PICKER = defineToolcraftCustomControlType("gridlineSwatchPicker");
@@ -35,25 +35,18 @@ export const appSchema = defineToolcraft({
             id: "colors",
             title: "Colors",
             controls: {
-              foreground: {
-                type: "color",
+              lineColor: {
+                type: SWATCH_PICKER,
                 target: T.foreground,
                 label: "Lines",
-                defaultValue: d[T.foreground] as string,
+                defaultValue: DEFAULT_LINE_COLOR,
                 applicability: always,
               },
-              lineSwatches: {
+              backgroundColor: {
                 type: SWATCH_PICKER,
-                target: T.lineSwatch,
-                label: "Line Swatches",
-                defaultValue: "",
-                applicability: always,
-              },
-              backgroundSwatches: {
-                type: SWATCH_PICKER,
-                target: T.backgroundSwatch,
-                label: "Background Swatches",
-                defaultValue: "",
+                target: T.background,
+                label: "Background",
+                defaultValue: DEFAULT_BACKGROUND_COLOR,
                 applicability: always,
               },
             },
@@ -281,29 +274,6 @@ export const appSchema = defineToolcraft({
                 unit: "%",
                 defaultValue: d[T.shift] as number,
                 applicability: always,
-              },
-            },
-          },
-          {
-            id: "background",
-            title: "Background",
-            controls: {
-              include: {
-                type: "switch",
-                target: T.includeBackground,
-                label: "Background",
-                defaultValue: true,
-                applicability: always,
-              },
-              color: {
-                type: "color",
-                target: T.background,
-                label: "Background color",
-                defaultValue: d[T.background] as string,
-                applicability: {
-                  mode: "conditional",
-                  all: [{ target: T.includeBackground, equals: true }],
-                },
               },
             },
           },

@@ -43,7 +43,7 @@ export const appComposition = composeToolcraftApp(appSchema, {
         const geometry = buildPatternGeometry(pattern.params, frame.width, frame.height);
         context.save();
         context.translate(frame.x, frame.y);
-        drawPatternToContext(context, geometry, frame.width, frame.height, pattern.foreground);
+        drawPatternToContext(context, geometry, frame.width, frame.height, pattern.foreground, pattern.background);
         context.restore();
       },
     },
@@ -62,6 +62,7 @@ export const appComposition = composeToolcraftApp(appSchema, {
             frame.height,
             pattern.foreground,
             "gridline-clip",
+            pattern.background,
           ),
         );
       },

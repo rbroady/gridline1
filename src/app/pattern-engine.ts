@@ -371,8 +371,13 @@ export function drawPatternToContext(
   frameWidth: number,
   frameHeight: number,
   color: string,
+  background?: string,
 ): void {
   ctx.save();
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, frameWidth, frameHeight);
+  }
   ctx.beginPath();
   ctx.rect(0, 0, frameWidth, frameHeight);
   ctx.clip();
@@ -425,6 +430,7 @@ export function buildPatternSvgNodes(
   frameHeight: number,
   color: string,
   clipId: string,
+  background?: string,
 ): SvgNodeSpec[] {
   const cx = originX + frameWidth / 2;
   const cy = originY + frameHeight / 2;
@@ -457,7 +463,24 @@ export function buildPatternSvgNodes(
     ),
   }));
 
+  const backgroundNodes: SvgNodeSpec[] = background
+    ? [
+        {
+          tag: "rect",
+          attrs: {
+            id: "background",
+            x: round(originX),
+            y: round(originY),
+            width: round(frameWidth),
+            height: round(frameHeight),
+            fill: background,
+          },
+        },
+      ]
+    : [];
+
   return [
+    ...backgroundNodes,
     {
       tag: "defs",
       attrs: {},

@@ -8,25 +8,29 @@ import { PATTERN_PRESETS, readPatternState, T } from "./pattern-params";
 const THUMB_W = 120;
 const THUMB_H = 80;
 
-const PRESET_ITEMS = PATTERN_PRESETS.map((preset) => {
-  const pattern = readPatternState(preset.values);
-  const svg = renderPatternSvgString(
-    { ...pattern.params, count: Math.max(8, Math.round(pattern.params.count * 0.6)) },
-    THUMB_W,
-    THUMB_H,
-    pattern.foreground,
-    String(preset.values[T.background] ?? "#ffffff"),
-    `thumb-${preset.id}`,
-  );
-  return {
-    alt: preset.label,
-    src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-    value: preset.id,
-  };
-});
+function buildItems(foreground: string, background: string) {
+  return PATTERN_PRESETS.map((preset) => {
+    const { params } = readPatternState(preset.values);
+    const svg = renderPatternSvgString(
+      { ...params, count: Math.max(8, Math.round(params.count * 0.6)) },
+      THUMB_W,
+      THUMB_H,
+      foreground,
+      background,
+      `thumb-${preset.id}`,
+    );
+    return {
+      alt: preset.label,
+      src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+      value: preset.id,
+    };
+  });
+}
 
-/** Thumbnail grid that applies every value of a preset as one undoable step. */
-export function PresetPicker({ dispatch, name, value }: ToolcraftCustomControlRendererProps): React.JSX.Element {
+/** Thumbnail grid that applies a preset's pattern (never its colours) as one undoable step. */
+export function PresetPicker({ dispatch, name, state, value }: ToolcraftCustomControlRendererProps): React.JSX.Element {
+  const { foreground, background } = readPatternState(state.values);
+  const items = React.useMemo(() => buildItems(foreground, background), [foreground, background]);
   const onValueChange = React.useCallback(
     (id: string) => {
       const preset = PATTERN_PRESETS.find((item) => item.id === id);
@@ -40,12 +44,5 @@ export function PresetPicker({ dispatch, name, value }: ToolcraftCustomControlRe
     [dispatch],
   );
 
-  return (
-    <ImagePicker
-      items={PRESET_ITEMS}
-      name={name}
-      onValueChange={onValueChange}
-      value={typeof value === "string" ? value : ""}
-    />
-  );
+  return <ImagePicker items={items} name={name} onValueChange={onValueChange} value={typeof value === "string" ? value : ""} />;
 }
