@@ -18,11 +18,6 @@ export type Waveform =
 export type BandRhythm = "ramp" | "cycle" | "mirror";
 export type Transition = "stepped" | "smooth";
 export type LineAnchor = "center" | "start" | "end";
-/** Where the third colour goes. */
-export type AccentMode = "split" | "ribbon" | "bands" | "peaks" | "lines";
-export type AccentParams = Readonly<{ mode: AccentMode; position: number }>;
-/** 0 = line colour, 1 = accent colour. */
-export type Tone = 0 | 1;
 
 export type PatternParams = Readonly<{
   /** Number of parallel lines across the pattern. */
@@ -57,9 +52,9 @@ export type PatternParams = Readonly<{
   stagger: number;
   /** Sideways shift of thick segments, % of the line pitch. */
   shift: number;
-  /** Third-colour placement; null for two-colour patterns. */
-  accent?: AccentParams | null;
 }>;
+
+export type PatternColors = Readonly<{ foreground: string }>;
 
 /** Rounded rectangle in pattern space. */
 export type PatternRect = Readonly<{
@@ -69,14 +64,12 @@ export type PatternRect = Readonly<{
   width: number;
   height: number;
   radius: number;
-  tone: Tone;
 }>;
 
 /** Closed polygon in pattern space (smooth tapered lines). */
 export type PatternPolygon = Readonly<{
   kind: "polygon";
   points: readonly number[];
-  tone: Tone;
 }>;
 
 export type PatternShape = PatternRect | PatternPolygon;
@@ -160,9 +153,6 @@ type LineFrame = Readonly<{
 
 type Edge = Readonly<{ left: number; right: number }>;
 
-/** Overlap (pattern px) where two tones meet, so no hairline of background shows. */
-const TONE_SEAM = 0.5;
-
 export function buildPatternGeometry(
   params: PatternParams,
   frameWidth: number,
@@ -186,10 +176,8 @@ export function buildPatternGeometry(
   const shift = params.shift / 100;
   const rows = Math.max(0, Math.round(params.rows));
   const stepped = params.transition === "stepped";
-  const accent = params.accent ?? null;
-  const splitQ = levels / 2 + (accent?.position ?? 0);
 
-  // Extend lines past the box so line ends never show at the frame edge.
+  // Extend lines past the box so rounded ends never show at the frame edge.
   const avgPitch = boxWidth / count;
   const margin = avgPitch * 2 + boxHeight * 0.02;
   const vStart = -margin / boxHeight;
@@ -202,25 +190,6 @@ export function buildPatternGeometry(
   const bandIndex = (line: LineFrame, v: number): number => {
     const offset = line.odd ? stagger : 0;
     return (v - boundary(line.u)) * bands + offset + levels / 2;
-  };
-
-  /** Which colour a piece of line takes, from its band index q and thickness level t. */
-  const toneAt = (line: LineFrame, q: number, t: number): Tone => {
-    if (!accent) return 0;
-    switch (accent.mode) {
-      case "split":
-        return q >= splitQ ? 1 : 0;
-      case "ribbon":
-        return q >= splitQ - 0.5 && q < splitQ + 0.5 ? 1 : 0;
-      case "bands":
-        return (((Math.floor(q - (accent.position ?? 0)) % 2) + 2) % 2) as Tone;
-      case "peaks":
-        return t > 0.5 + EPSILON ? 1 : 0;
-      case "lines":
-        return line.odd ? 1 : 0;
-      default:
-        return 0;
-    }
   };
 
   const edgeFor = (line: LineFrame, t: number): Edge => {
@@ -254,40 +223,68 @@ export function buildPatternGeometry(
     };
 
     if (stepped || rows > 0) {
-      const segments: Segment[] = [];
-      if (rows > 0) {
-        const first = Math.floor(vStart * rows);
-        const last = Math.ceil(vEnd * rows);
-        for (let r = first; r < last; r += 1) {
-          const v0 = Math.max(vStart, r / rows);
-          const v1 = Math.min(vEnd, (r + 1) / rows);
-          const q = bandIndex(line, clamp((r + 0.5) / rows, 0, 1));
-          const t = levelFromIndex(stepped ? Math.floor(q) : q - 0.5, levels, params.rhythm);
-          segments.push({ v0, v1, t, tone: toneAt(line, stepped ? Math.floor(q) + 0.5 : q, t) });
-        }
-      } else {
-        // q(v) = v * bands + c, so integer crossings are evenly spaced in v.
-        const c = bandIndex(line, 0);
-        let v = vStart;
-        for (let k = Math.floor(vStart * bands + c); k < vEnd * bands + c; k += 1) {
-          const next = Math.min(vEnd, (k + 1 - c) / bands);
-          if (next > v + EPSILON) {
-            const t = levelFromIndex(k, levels, params.rhythm);
-            segments.push({ v0: v, v1: next, t, tone: toneAt(line, k + 0.5, t) });
-          }
-          v = next;
-        }
-      }
+      const segments = rows > 0
+        ? rowSegments(line, rows, vStart, vEnd, stepped, bandIndex, levels, params.rhythm)
+        : freeSteppedSegments(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm);
       lines.push(segmentsToRects(segments, line, edgeFor, boxHeight, radiusFactor));
     } else {
-      lines.push(smoothPolygons(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm, edgeFor, boxHeight, accent, splitQ, toneAt));
+      lines.push([smoothPolygon(line, vStart, vEnd, bands, bandIndex, levels, params.rhythm, edgeFor, boxHeight)]);
     }
   }
 
   return { boxWidth, boxHeight, angle: params.angle, lines };
 }
 
-type Segment = { v0: number; v1: number; t: number; tone: Tone };
+type Segment = { v0: number; v1: number; t: number };
+
+function rowSegments(
+  line: LineFrame,
+  rows: number,
+  vStart: number,
+  vEnd: number,
+  stepped: boolean,
+  bandIndex: (line: LineFrame, v: number) => number,
+  levels: number,
+  rhythm: BandRhythm,
+): Segment[] {
+  const segments: Segment[] = [];
+  const first = Math.floor(vStart * rows);
+  const last = Math.ceil(vEnd * rows);
+  for (let r = first; r < last; r += 1) {
+    const v0 = Math.max(vStart, r / rows);
+    const v1 = Math.min(vEnd, (r + 1) / rows);
+    const vc = clamp((r + 0.5) / rows, 0, 1);
+    const q = bandIndex(line, vc);
+    const t = levelFromIndex(stepped ? Math.floor(q) : q - 0.5, levels, rhythm);
+    segments.push({ v0, v1, t });
+  }
+  return segments;
+}
+
+function freeSteppedSegments(
+  line: LineFrame,
+  vStart: number,
+  vEnd: number,
+  bands: number,
+  bandIndex: (line: LineFrame, v: number) => number,
+  levels: number,
+  rhythm: BandRhythm,
+): Segment[] {
+  // q(v) = v * bands + c, so integer crossings are evenly spaced in v.
+  const c = bandIndex(line, 0);
+  const qStart = vStart * bands + c;
+  const qEnd = vEnd * bands + c;
+  const segments: Segment[] = [];
+  let v = vStart;
+  for (let k = Math.floor(qStart); k < qEnd; k += 1) {
+    const next = Math.min(vEnd, (k + 1 - c) / bands);
+    if (next > v + EPSILON) {
+      segments.push({ v0: v, v1: next, t: levelFromIndex(k, levels, rhythm) });
+    }
+    v = next;
+  }
+  return segments;
+}
 
 function segmentsToRects(
   segments: readonly Segment[],
@@ -296,30 +293,27 @@ function segmentsToRects(
   boxHeight: number,
   radiusFactor: number,
 ): PatternRect[] {
-  // Merge neighbours with identical edges and tone so corners only change where the line does.
-  const merged: { v0: number; v1: number; edge: Edge; tone: Tone }[] = [];
+  // Merge neighbours with identical edges so corners only round where the line changes.
+  const merged: { v0: number; v1: number; edge: Edge }[] = [];
   for (const segment of segments) {
     const edge = edgeFor(line, segment.t);
     const prev = merged[merged.length - 1];
     if (
       prev &&
-      prev.tone === segment.tone &&
       Math.abs(prev.edge.left - edge.left) < 1e-4 &&
       Math.abs(prev.edge.right - edge.right) < 1e-4
     ) {
       prev.v1 = segment.v1;
     } else {
-      merged.push({ v0: segment.v0, v1: segment.v1, edge, tone: segment.tone });
+      merged.push({ v0: segment.v0, v1: segment.v1, edge });
     }
   }
 
   const rects: PatternRect[] = [];
-  merged.forEach((piece, index) => {
-    const next = merged[index + 1];
-    const seam = next && next.tone !== piece.tone ? TONE_SEAM : 0;
+  for (const piece of merged) {
     const width = piece.edge.right - piece.edge.left;
-    const height = (piece.v1 - piece.v0) * boxHeight + seam;
-    if (width <= 0.01 || height <= 0.01) return;
+    const height = (piece.v1 - piece.v0) * boxHeight;
+    if (width <= 0.01 || height <= 0.01) continue;
     rects.push({
       kind: "rect",
       x: piece.edge.left,
@@ -327,13 +321,12 @@ function segmentsToRects(
       width,
       height,
       radius: radiusFactor * Math.min(width / 2, height / 2),
-      tone: piece.tone,
     });
-  });
+  }
   return rects;
 }
 
-function smoothPolygons(
+function smoothPolygon(
   line: LineFrame,
   vStart: number,
   vEnd: number,
@@ -343,85 +336,32 @@ function smoothPolygons(
   rhythm: BandRhythm,
   edgeFor: (line: LineFrame, t: number) => Edge,
   boxHeight: number,
-  accent: AccentParams | null,
-  splitQ: number,
-  toneAt: (line: LineFrame, q: number, t: number) => Tone,
-): PatternPolygon[] {
+): PatternPolygon {
   // Thickness is piecewise linear in v with breakpoints where q - 0.5 is an integer.
-  const q0 = bandIndex(line, 0);
-  const qAt = (v: number) => v * bands + q0;
-  const tAt = (v: number) => levelFromIndex(qAt(v) - 0.5, levels, rhythm);
-  const vOfQ = (q: number) => (q - q0) / bands;
-  const inside = (v: number) => v > vStart + EPSILON && v < vEnd - EPSILON;
+  const c = bandIndex(line, 0) - 0.5;
+  const breakpoints = [vStart];
+  const kStart = Math.ceil(vStart * bands + c);
+  const kEnd = Math.floor(vEnd * bands + c);
+  for (let k = kStart; k <= kEnd; k += 1) {
+    const v = (k - c) / bands;
+    if (v > vStart + EPSILON && v < vEnd - EPSILON) breakpoints.push(v);
+  }
+  breakpoints.push(vEnd);
 
-  const cuts = new Set<number>([vStart, vEnd]);
-  for (let k = Math.ceil(qAt(vStart) - 0.5); k <= Math.floor(qAt(vEnd) - 0.5); k += 1) {
-    const v = vOfQ(k + 0.5);
-    if (inside(v)) cuts.add(v);
+  const left: number[] = [];
+  const right: number[] = [];
+  for (const v of breakpoints) {
+    const t = levelFromIndex(v * bands + c, levels, rhythm);
+    const edge = edgeFor(line, t);
+    const y = v * boxHeight;
+    left.push(edge.left, y);
+    right.push(edge.right, y);
   }
-  // Points where the colour changes.
-  if (accent?.mode === "split") {
-    const v = vOfQ(splitQ);
-    if (inside(v)) cuts.add(v);
-  } else if (accent?.mode === "ribbon") {
-    for (const q of [splitQ - 0.5, splitQ + 0.5]) {
-      const v = vOfQ(q);
-      if (inside(v)) cuts.add(v);
-    }
-  } else if (accent?.mode === "bands") {
-    const pos = accent.position ?? 0;
-    for (let k = Math.ceil(qAt(vStart) - pos); k <= Math.floor(qAt(vEnd) - pos); k += 1) {
-      const v = vOfQ(k + pos);
-      if (inside(v)) cuts.add(v);
-    }
+  const points = [...left];
+  for (let i = right.length - 2; i >= 0; i -= 2) {
+    points.push(right[i] as number, right[i + 1] as number);
   }
-  let breakpoints = [...cuts].sort((x, y) => x - y);
-  if (accent?.mode === "peaks") {
-    const extra: number[] = [];
-    for (let i = 0; i < breakpoints.length - 1; i += 1) {
-      const va = breakpoints[i] as number;
-      const vb = breakpoints[i + 1] as number;
-      const ta = tAt(va) - 0.5;
-      const tb = tAt(vb) - 0.5;
-      if (ta * tb < 0) extra.push(va + ((vb - va) * ta) / (ta - tb));
-    }
-    breakpoints = [...breakpoints, ...extra].sort((x, y) => x - y);
-  }
-
-  // Group intervals by tone; each run becomes one polygon.
-  const polygons: PatternPolygon[] = [];
-  let runStart = 0;
-  const toneOf = (i: number): Tone => {
-    const vm = ((breakpoints[i] as number) + (breakpoints[i + 1] as number)) / 2;
-    return toneAt(line, qAt(vm), tAt(vm));
-  };
-  for (let i = 0; i < breakpoints.length - 1; i += 1) {
-    const tone = toneOf(i);
-    const last = i === breakpoints.length - 2;
-    if (last || toneOf(i + 1) !== tone) {
-      const vs = breakpoints.slice(runStart, i + 2);
-      if (!last) {
-        // Tuck a sliver under the next run to hide anti-aliasing seams.
-        const vSeam = (vs[vs.length - 1] as number) + TONE_SEAM / boxHeight;
-        vs.push(vSeam);
-      }
-      const left: number[] = [];
-      const right: number[] = [];
-      for (const v of vs) {
-        const edge = edgeFor(line, tAt(v));
-        const y = v * boxHeight;
-        left.push(edge.left, y);
-        right.push(edge.right, y);
-      }
-      const points = [...left];
-      for (let j = right.length - 2; j >= 0; j -= 2) {
-        points.push(right[j] as number, right[j + 1] as number);
-      }
-      polygons.push({ kind: "polygon", points, tone });
-      runStart = i + 1;
-    }
-  }
-  return polygons;
+  return { kind: "polygon", points };
 }
 
 /** Draws the pattern into a 2D context whose origin is the frame's top-left corner. */
@@ -431,7 +371,6 @@ export function drawPatternToContext(
   frameWidth: number,
   frameHeight: number,
   color: string,
-  accentColor: string = color,
 ): void {
   ctx.save();
   ctx.beginPath();
@@ -440,31 +379,25 @@ export function drawPatternToContext(
   ctx.translate(frameWidth / 2, frameHeight / 2);
   ctx.rotate((geometry.angle * Math.PI) / 180);
   ctx.translate(-geometry.boxWidth / 2, -geometry.boxHeight / 2);
-  const tones: readonly [Tone, string][] = [[0, color], [1, accentColor]];
-  for (const [tone, fill] of tones) {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    let any = false;
-    for (const line of geometry.lines) {
-      for (const shape of line) {
-        if (shape.tone !== tone) continue;
-        any = true;
-        if (shape.kind === "rect") {
-          if (shape.radius > 0.01) {
-            ctx.roundRect(shape.x, shape.y, shape.width, shape.height, shape.radius);
-          } else {
-            ctx.rect(shape.x, shape.y, shape.width, shape.height);
-          }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (const line of geometry.lines) {
+    for (const shape of line) {
+      if (shape.kind === "rect") {
+        if (shape.radius > 0.01) {
+          ctx.roundRect(shape.x, shape.y, shape.width, shape.height, shape.radius);
         } else {
-          const p = shape.points;
-          ctx.moveTo(p[0] as number, p[1] as number);
-          for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] as number, p[i + 1] as number);
-          ctx.closePath();
+          ctx.rect(shape.x, shape.y, shape.width, shape.height);
         }
+      } else {
+        const p = shape.points;
+        ctx.moveTo(p[0] as number, p[1] as number);
+        for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] as number, p[i + 1] as number);
+        ctx.closePath();
       }
     }
-    if (any) ctx.fill("nonzero");
   }
+  ctx.fill("nonzero");
   ctx.restore();
 }
 
@@ -492,7 +425,6 @@ export function buildPatternSvgNodes(
   frameHeight: number,
   color: string,
   clipId: string,
-  accentColor: string = color,
 ): SvgNodeSpec[] {
   const cx = originX + frameWidth / 2;
   const cy = originY + frameHeight / 2;
@@ -512,7 +444,6 @@ export function buildPatternSvgNodes(
               width: round(shape.width),
               height: round(shape.height),
               ...(shape.radius > 0.01 ? { rx: round(shape.radius), ry: round(shape.radius) } : {}),
-              ...(shape.tone === 1 ? { fill: accentColor } : {}),
             },
           }
         : {
@@ -521,7 +452,6 @@ export function buildPatternSvgNodes(
               points: shape.points
                 .map((value, i) => round(value + (i % 2 === 0 ? tx : ty)))
                 .join(" "),
-              ...(shape.tone === 1 ? { fill: accentColor } : {}),
             },
           },
     ),
@@ -597,9 +527,8 @@ export function renderPatternSvgString(
   foreground: string,
   background: string,
   clipId: string,
-  accent: string = foreground,
 ): string {
   const geometry = buildPatternGeometry(params, width, height);
-  const body = svgNodesToString(buildPatternSvgNodes(geometry, 0, 0, width, height, foreground, clipId, accent));
+  const body = svgNodesToString(buildPatternSvgNodes(geometry, 0, 0, width, height, foreground, clipId));
   return `<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${escapeAttr(background)}"/>${body}</svg>`;
 }

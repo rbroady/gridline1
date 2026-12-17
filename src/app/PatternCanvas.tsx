@@ -42,7 +42,7 @@ export function PatternCanvas(): React.JSX.Element {
       ctx.setTransform(backingW / width, 0, 0, backingH / height, 0, 0);
       const pattern = readPatternState(values);
       const geometry = buildPatternGeometry(pattern.params, width, height);
-      drawPatternToContext(ctx, geometry, width, height, pattern.foreground, pattern.accent);
+      drawPatternToContext(ctx, geometry, width, height, pattern.foreground);
     });
     return () => cancelAnimationFrame(handle);
   }, [values, width, height, zoom, renderScale]);
